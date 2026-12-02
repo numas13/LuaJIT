@@ -19,10 +19,16 @@
    _(R8)  _(R9) _(R10) _(R11) _(R12) _(R13) _(R14) _(R15) \
   _(R16) _(R17) _(R18) _(R19) _(R20) _(R21) _(R22) _(R23) \
   _(R24) _(R25) _(R26) _(R27) _(R28) _(R29) _(R30) _(R31) \
-  _(G16) _(G17) _(G18) _(G19)
+  _(G16) _(G17) _(G18) _(G19) _(G20) _(G21) _(G22) _(G23) \
+  _(G24) _(G25) _(G26) _(G27) _(G28) _(G29) _(G30) _(G31)
 
-#define NGPRDEF(_) \
-  _(PRED0)  _(PRED1)  _(PRED2)  _(PRED3) \
+#define PREDDEF(_) \
+  _(PRED0)  _(PRED1)  _(PRED2)  _(PRED3)  _(PRED4)  _(PRED5)  _(PRED6)  _(PRED7) \
+  _(PRED8)  _(PRED9) _(PRED10) _(PRED11) _(PRED12) _(PRED13) _(PRED14) _(PRED15) \
+ _(PRED16) _(PRED17) _(PRED18) _(PRED19) _(PRED20) _(PRED21) _(PRED22) _(PRED23) \
+ _(PRED24) _(PRED25) _(PRED26) _(PRED27) _(PRED28) _(PRED29) _(PRED30) _(PRED31)
+
+#define CTPRDEF(_) \
   _(CTPR1) _(CTPR2) _(CTPR3)
 
 #define FPRDEF(_)
@@ -30,11 +36,13 @@
 #define RIDENUM(name) RID_##name,
 
 enum {
+  /* Keep in sync with sched_reg_name. */
   GPRDEF(RIDENUM)  /* Directly addressable, rotating and global registers */
   RID_MAX,
-  NGPRDEF(RIDENUM) /* Predicates and control flow registers */
-  RID_TMP  = RID_G16,
-  RID_TMP1 = RID_G16,
+  PREDDEF(RIDENUM) /* Predicate registers */
+  CTPRDEF(RIDENUM) /* Control transfer prepare registers */
+  RID_TMP  = RID_G16, /* Keep in sync with E2K_REG_EXITNO */
+  RID_TMP1 = RID_G16, /* Keep in sync with vm_exit_handler */
   RID_TMP2 = RID_G17,
   RID_TMP3 = RID_G18,
   RID_TMP4 = RID_G19,
@@ -48,14 +56,39 @@ enum {
   RID_RET = RID_B0,
   RID_FPRET = RID_B0,
 
-  RID_MIN_GPR = RID_B0,
-  RID_MAX_GPR = RID_R31 + 1,
+  RID_MIN_B = RID_B0,
+  RID_MAX_B = RID_B7 + 1,
+  RID_MIN_R = RID_R0,
+  RID_MAX_R = RID_R31 + 1,
+  RID_MIN_G = RID_G16,
+  RID_MAX_G = RID_G31 + 1,
+  RID_MIN_GPR = RID_MIN_B,
+  RID_MAX_GPR = RID_MAX_G,
   RID_MIN_FPR = 0,
-  RID_MAX_FPR = RID_MIN_FPR,
+  RID_MAX_FPR = 0,
+  RID_MIN_PRED = RID_PRED0,
+  RID_MAX_PRED = RID_PRED31 + 1,
+  RID_MIN_CTPR = RID_CTPR1,
+  RID_MAX_CTPR = RID_CTPR3 + 1,
 
+  RID_NUM_B = RID_MAX_B - RID_MIN_B,
+  RID_NUM_R = RID_MAX_R - RID_MIN_R,
+  RID_NUM_G = RID_MAX_G - RID_MIN_G,
+  /* This definition must match with the *.dasc file(s).
+   * See ->vm_exit_handler. */
   RID_NUM_GPR = RID_MAX_GPR - RID_MIN_GPR,
-  RID_NUM_FPR = RID_MAX_FPR - RID_MIN_FPR
+  RID_NUM_FPR = RID_MAX_FPR - RID_MIN_FPR,
+  RID_NUM_PRED = RID_MAX_PRED - RID_MIN_PRED,
+  RID_NUM_CTPR = RID_MAX_CTPR - RID_MIN_CTPR
 };
+
+#define RID_IN_RANGE(rid, min, max) ((rid) >= (min) && (rid) < (max))
+#define RID_IS_B(rid)     RID_IN_RANGE(rid, RID_MIN_B, RID_MAX_B)
+#define RID_IS_R(rid)     RID_IN_RANGE(rid, RID_MIN_R, RID_MAX_R)
+#define RID_IS_G(rid)     RID_IN_RANGE(rid, RID_MIN_G, RID_MAX_G)
+#define RID_IS_GPR(rid)   RID_IN_RANGE(rid, RID_MIN_B, RID_MAX_G)
+#define RID_IS_PRED(rid)  RID_IN_RANGE(rid, RID_MIN_PRED, RID_MAX_PRED)
+#define RID_IS_CTPR(rid)  RID_IN_RANGE(rid, RID_MIN_CTPR, RID_MAX_CTPR)
 
 #define RID_NUM_KREF		RID_NUM_GPR
 #define RID_MIN_KREF		RID_B0
@@ -63,14 +96,16 @@ enum {
 /* -- Register sets ------------------------------------------------------- */
 
 #define RSET_FIXED \
-    (RID2RSET(RID_SP)|RID2RSET(RID_DISPATCH)|RID2RSET(RID_LPC))
-#define RSET_GPR    (RSET_RANGE(RID_B0, RID_R31+1) - RSET_FIXED)
+    (RID2RSET(RID_SP)|RID2RSET(RID_DISPATCH)|RID2RSET(RID_LPC) \
+    |RSET_RANGE(RID_G16, RID_G20))
+#define RSET_GPR    (RSET_RANGE(RID_MIN_GPR, RID_MAX_GPR) - RSET_FIXED)
 #define RSET_FPR    0
 #define RSET_ALL    RSET_GPR
 #define RSET_INIT   RSET_ALL
 
+#define RSET_SCRATCH_GPR  (RSET_RANGE(RID_MIN_B, RID_MAX_B) \
+                          |RSET_RANGE(RID_G20, RID_MAX_G))
 #define RSET_SCRATCH_FPR  0
-#define RSET_SCRATCH_GPR  (RSET_RANGE(RID_B0, RID_B7+1))
 #define RSET_SCRATCH    (RSET_SCRATCH_GPR|RSET_SCRATCH_FPR)
 
 #define REGARG_FIRSTGPR RID_B0
@@ -113,10 +148,14 @@ typedef struct {
 /* Highest exit + 1 indicates stack check. */
 #define EXITSTATE_CHECKEXIT 1
 
+#define E2K_BUNDLE_LEN(hs) (((hs) >> 4) * 2 + 2)
+#define E2K_IS_NOP(hs) (((hs) & 0xfffffc0f) == 0)
+
 /* Return the address of a per-trace exit stub. */
 static LJ_AINLINE uint32_t *exitstub_trace_addr_(uint32_t *p, uint32_t exitno)
 {
-  while (*p == 0) p++; /* Skip NOP */
+  while (E2K_IS_NOP(*p))
+    p += E2K_BUNDLE_LEN(*p);
   return p;
 }
 
@@ -126,83 +165,102 @@ static LJ_AINLINE uint32_t *exitstub_trace_addr_(uint32_t *p, uint32_t exitno)
 
 /* -- e2k bundle ---------------------------------------------------------- */
 
+#define RES_SS_OFFSET   0
+#define RES_ALS_OFFSET  (RES_SS_OFFSET + 1)
+#define RES_CS_OFFSET   (RES_ALS_OFFSET + 6)
+#define RES_AAS_OFFSET  (RES_CS_OFFSET + 2)
+#define RES_PLS_OFFSET  (RES_AAS_OFFSET + 6)
+#define RES_CDS_OFFSET  (RES_PLS_OFFSET + 3)
+#define RES_MASK_SIZE   (RES_CDS_OFFSET + 6)
+
+#define RES_BIT(offset) (1ULL << (offset))
+
 typedef enum E2kResourceMask {
-  /* HS */
-  RES_ALS0    = 0x0001,
-  RES_ALS1    = 0x0002,
-  RES_ALS2    = 0x0004,
-  RES_ALS3    = 0x0008,
-  RES_ALS4    = 0x0010,
-  RES_ALS5    = 0x0020,
-  RES_CS0     = 0x0040,
-  RES_CS1     = 0x0080,
-  RES_AAS0    = 0x0100,
-  RES_AAS1    = 0x0200,
-  RES_AAS2    = 0x0400,
-  RES_AAS3    = 0x0800,
-  RES_AAS4    = 0x1000,
-  RES_AAS5    = 0x2000,
-  RES_LTS0    = 0x4000,
-  RES_LTS1    = 0x8000,
-  RES_LTS2    = 0x10000,
-  RES_LTS3    = 0x20000,
-  RES_PLS0    = 0x40000,
-  RES_PLS1    = 0x80000,
-  RES_PLS2    = 0x100000,
-  RES_ALES0   = 0x200000,
-  RES_ALES1   = 0x400000,
-  RES_ALES2   = 0x800000,
-  RES_ALES3   = 0x1000000,
-  RES_ALES4   = 0x2000000,
-  RES_ALES5   = 0x4000000,
-  RES_SS      = 0x8000000,
-  RES_CDS00   = 0x10000000,
-  RES_CDS01   = 0x20000000,
-  RES_CDS10   = 0x40000000,
-  RES_CDS11   = 0x80000000,
-  RES_CDS20   = 0x100000000,
-  RES_CDS21   = 0x200000000,
-  RES_MASK    = 0x3ffffffff,
-  RES_INIT    = RES_MASK,
-  RES_NONE    = 0,
-  RES_ALS_012345 = RES_ALS0 | RES_ALS1 | RES_ALS2 | RES_ALS3 | RES_ALS4 | RES_ALS5,
-  RES_ALS_0235   = RES_ALS0 | RES_ALS2 | RES_ALS3 | RES_ALS5,
-  RES_ALS_0134   = RES_ALS0 | RES_ALS1 | RES_ALS3 | RES_ALS4,
-  RES_ALS_03     = RES_ALS0 | RES_ALS3,
-  RES_ALS_25     = RES_ALS2 | RES_ALS5,
-  RES_ALS_ALL    = RES_ALS_012345,
-  RES_ALES_25    = RES_ALES2 | RES_ALES5,
-  RES_ALES_ALL   = RES_ALES0 | RES_ALES1 | RES_ALES2 | RES_ALES3 | RES_ALES4 | RES_ALES5,
-  RES_CS_ALL     = RES_CS0 | RES_CS1,
-  RES_LTS_ALL    = RES_LTS0 | RES_LTS1 | RES_LTS2| RES_LTS3,
-  RES_CDS_ALL    = RES_CDS00 | RES_CDS01 | RES_CDS10 | RES_CDS11 | RES_CDS20 | RES_CDS21,
-  RES_CDS0       = RES_CDS00 | RES_CDS01,
-  RES_CDS1       = RES_CDS10 | RES_CDS11,
-  RES_CDS2       = RES_CDS20 | RES_CDS21,
-  RES_ALS_SHIFT  = 0,
-  RES_CS_SHIFT   = 6,
-  RES_LTS_SHIFT  = 14,
-  RES_ALES_SHIFT = 21,
-  RES_CDS_SHIFT  = 28,
+  RES_NONE        = 0,
+  RES_ALL         = RES_BIT(RES_MASK_SIZE) - 1,
+  RES_INIT        = RES_ALL,
+
+  RES_SS          = RES_BIT(RES_SS_OFFSET),
+  RES_ALS0        = RES_BIT(RES_ALS_OFFSET + 0),
+  RES_ALS1        = RES_BIT(RES_ALS_OFFSET + 1),
+  RES_ALS2        = RES_BIT(RES_ALS_OFFSET + 2),
+  RES_ALS3        = RES_BIT(RES_ALS_OFFSET + 3),
+  RES_ALS4        = RES_BIT(RES_ALS_OFFSET + 4),
+  RES_ALS5        = RES_BIT(RES_ALS_OFFSET + 5),
+  RES_CS0         = RES_BIT(RES_CS_OFFSET + 0),
+  RES_CS1         = RES_BIT(RES_CS_OFFSET + 1),
+  RES_AAS0        = RES_BIT(RES_AAS_OFFSET + 0),
+  RES_AAS1        = RES_BIT(RES_AAS_OFFSET + 1),
+  RES_AAS2        = RES_BIT(RES_AAS_OFFSET + 2),
+  RES_AAS3        = RES_BIT(RES_AAS_OFFSET + 3),
+  RES_AAS4        = RES_BIT(RES_AAS_OFFSET + 4),
+  RES_AAS5        = RES_BIT(RES_AAS_OFFSET + 5),
+  RES_PLS0        = RES_BIT(RES_PLS_OFFSET + 0),
+  RES_PLS1        = RES_BIT(RES_PLS_OFFSET + 1),
+  RES_PLS2        = RES_BIT(RES_PLS_OFFSET + 2),
+  RES_CDS00       = RES_BIT(RES_CDS_OFFSET + 0),
+  RES_CDS01       = RES_BIT(RES_CDS_OFFSET + 1),
+  RES_CDS10       = RES_BIT(RES_CDS_OFFSET + 2),
+  RES_CDS11       = RES_BIT(RES_CDS_OFFSET + 3),
+  RES_CDS20       = RES_BIT(RES_CDS_OFFSET + 4),
+  RES_CDS21       = RES_BIT(RES_CDS_OFFSET + 5),
+  RES_ALS_03      = RES_ALS0 | RES_ALS3,
+  RES_ALS_14      = RES_ALS1 | RES_ALS4,
+  RES_ALS_25      = RES_ALS2 | RES_ALS5,
+  RES_ALS_0134    = RES_ALS_03 | RES_ALS_14,
+  RES_ALS_0235    = RES_ALS_03 | RES_ALS_25,
+  RES_ALS_012345  = RES_ALS_03 | RES_ALS_14 | RES_ALS_25,
+  RES_ALS_ALL     = RES_ALS_012345,
+  RES_ALS_C0      = RES_ALS0 | RES_ALS1 | RES_ALS2,
+  RES_ALS_C1      = RES_ALS3 | RES_ALS4 | RES_ALS5,
+  RES_CS_ALL      = RES_CS0 | RES_CS1,
+  RES_CDS0        = RES_CDS00 | RES_CDS01,
+  RES_CDS1        = RES_CDS10 | RES_CDS11,
+  RES_CDS2        = RES_CDS20 | RES_CDS21,
+  RES_CDS_ALL     = RES_CDS0 | RES_CDS1 | RES_CDS2,
 } E2kResourceMask;
 
+#define E2K_LTS16_SETR 0x80
+#define E2K_LTS16_SIZE 1
+#define E2K_LTS32_SIZE 2
+#define E2K_LTS64_SIZE 4
+#define E2K_LTS16_NUM 4
+#define E2K_LTS32_NUM 4
+#define E2K_LTS64_NUM 2
+#define E2K_LTS_SIZE_MAX 8
+
 typedef struct {
+  uint8_t lng;
   uint8_t f1;
   uint8_t f2;
   uint8_t f3;
   uint8_t f4;
   uint8_t hs_cds;
-  uint32_t nop;
-  uint64_t res;
+  uint8_t hs_ales;
+  uint8_t nop;
+  uint8_t lts_size;
+  uint8_t lts16_mask[E2K_LTS16_NUM];
+  uint8_t lts32_mask[E2K_LTS32_NUM];
+  uint8_t lts64_mask[E2K_LTS64_NUM];
+  E2kResourceMask res;
   uint32_t ss;
   uint32_t als[6];
   uint32_t cs[2];
   uint16_t ales[6];
-  uint32_t lts[4];
+  uint16_t lts16[E2K_LTS16_NUM];
+  uint32_t lts32[E2K_LTS32_NUM];
+  uint64_t lts64[E2K_LTS64_NUM];
   uint16_t cds[6];
+  void *cs0_target;
 } E2kBundle;
 
 /* -- Instructions -------------------------------------------------------- */
+
+/* Instruction fields. */
+#define E2KF_DISP(x) (((uint32_t) (x) / 2) & 0x0fffffffu)
+
+/* Check for valid field range. */
+#define E2KF_S_OK(x, b) ((((x) + (1 << (b-1))) >> (b)) == 0)
 
 typedef union {
   uint32_t i;
@@ -240,51 +298,6 @@ typedef union {
     uint32_t ipd     : 2;
   } fields;
 } E2kSS;
-
-typedef union {
-  uint32_t i;
-  struct {
-    uint32_t dst     : 8;
-    uint32_t src2    : 8;
-    uint32_t src1    : 8;
-    uint32_t cop     : 7;
-    uint32_t spec    : 1;
-  } fields;
-} E2kAlopf1;
-
-typedef union {
-  uint32_t i;
-  struct {
-    uint32_t dst     : 8;
-    uint32_t src2    : 8;
-    uint32_t opce    : 8;
-    uint32_t cop     : 7;
-    uint32_t spec    : 1;
-  } fields;
-} E2kAlopf2;
-
-typedef union {
-  uint32_t i;
-  struct {
-    uint32_t src3    : 8;
-    uint32_t src2    : 8;
-    uint32_t src1    : 8;
-    uint32_t cop     : 7;
-    uint32_t spec    : 1;
-  } fields;
-} E2kAlopf3;
-
-typedef union {
-  uint32_t i;
-  struct {
-    uint32_t pdst    : 5;
-    uint32_t cmpopce : 3;
-    uint32_t src2    : 8;
-    uint32_t src1    : 8;
-    uint32_t cop     : 7;
-    uint32_t spec    : 1;
-  } fields;
-} E2kAlopf7;
 
 typedef union {
   uint32_t i;
@@ -371,11 +384,133 @@ typedef enum {
   E2K_REG_RARG =  0x2000
 } E2kOpT;
 
+/* -- Scheduler ----------------------------------------------------------- */
+
+#define E2K_SCHED_QUEUE   (1 << 0)
+#define E2K_SCHED_NOPS    (1 << 1)
+#define E2K_SCHED_PACK    (1 << 2)
+#define E2K_SCHED         (E2K_SCHED_PACK | E2K_SCHED_NOPS | E2K_SCHED_QUEUE)
+#define E2K_SCHED_WINDOW_SIZE 32
+
+typedef struct E2kInsn E2kInsn;
+
+typedef enum E2kAlopFlags {
+  ALOP_NONE       = 0,
+  ALOP_SPEC       = 1u << 0,
+  ALOP_SRC1_GPR   = 1u << 1,
+  ALOP_SRC2_GPR   = 1u << 2,
+  ALOP_SRC2_LIT   = 1u << 3,
+  ALOP_SRC3_GPR   = 1u << 4,
+  ALOP_SRC4_GPR   = 1u << 5,
+  ALOP_DST_REG    = 1u << 6,
+  ALOP_COND_INV   = 1u << 7,
+  ALOP_MRGC_INV   = 1u << 8,
+} E2kAlopFlags;
+
+struct E2kInsn {
+  E2kInsn *next;
+  E2kInsn *prev;
+  uint32_t op;
+  union {
+    struct {
+      uint64_t literal;
+      uint16_t flags; /* E2kAlopFlags */
+      uint16_t src1;
+      uint16_t src2;
+      uint16_t src3;
+      union {
+        uint16_t src4;
+        uint16_t dst;
+      };
+      uint16_t cond;
+      uint16_t mrgc;
+    } alop;
+    struct {
+      void *target;
+      int ctpr;
+    } disp;
+    struct {
+      int ctpr;
+      int pred;
+      uint8_t inverted;
+    } ct;
+    struct {
+      void *target;
+      int pred;
+      uint8_t inverted;
+    } ibranch;
+    struct {
+      int ctpr;
+      int pred;
+      uint8_t inverted;
+      uint8_t wbs;
+    } call;
+  };
+};
+
+typedef int16_t E2kCycle;
+
+typedef enum E2kUseGprIndex {
+  /* int unit */
+  USE_GPR_I_C0,
+  USE_GPR_I_C1,
+  /* fpu unit */
+  USE_GPR_F_C0,
+  USE_GPR_F_C1,
+  /* store unit */
+  USE_GPR_S_C0,
+  USE_GPR_S_C1,
+  USE_GPR_LEN
+} E2kUseGprIndex;
+
+typedef struct E2kUseGpr {
+  uint8_t used;
+  /* Track the last source input for every unit in both clusters. */
+  E2kCycle src[USE_GPR_LEN];
+} E2kUseGpr;
+
+typedef struct E2kUsePred {
+  E2kCycle rlp;
+  E2kCycle ct;
+} E2kUsePred;
+
+typedef struct E2kUseCtpr {
+  E2kCycle ct;
+} E2kUseCtpr;
+
+enum {
+  E2K_READY_ALC0,
+  E2K_READY_ALC1,
+  E2K_READY_ALC2,
+  E2K_READY_ALC3,
+  E2K_READY_ALC4,
+  E2K_READY_ALC5,
+  E2K_READY_DISP,
+  E2K_READY_CT,
+  E2K_READY_SIZE
+};
+
+typedef struct E2kSched {
+  uint8_t enable;
+  uint8_t dbg;
+  uint8_t overflow;
+  uint8_t pred;
+  E2kCycle cycle;
+  E2kInsn *head;
+  E2kInsn *tail;
+  E2kInsn *free;
+  E2kUseGpr use_gpr[RID_NUM_B + RID_NUM_R + RID_NUM_G];
+  E2kUsePred use_pred[RID_NUM_PRED];
+  E2kUseCtpr use_ctpr[RID_NUM_CTPR];
+  E2kInsn insn[E2K_SCHED_WINDOW_SIZE];
+} E2kSched;
+
 /* -- Opcodes ------------------------------------------------------------- */
 
 #define E2K_DISP    0x0
 #define E2K_IBRANCH 0x0
-#define E2K_NOP     0x0
+#define E2K_NOP(len, nops) \
+  (((uint32_t) (nops) << 7) | (((uint32_t) (len) / 2 - 1) << 4))
 
 #define E2K_SETR0   0x0
 #define E2K_SETR1   0x1
@@ -399,15 +534,7 @@ typedef enum {
 #define SXT_HZ      0x5
 #define SXT_WZ      0x6
 
-typedef struct E2kOp {
-  char *name;
-  E2kResourceMask mask;
-  uint32_t opc;
-  uint32_t opce;
-  uint32_t opc2;
-  uint32_t opce2;
-} E2kOp;
-
+/* Keep in sync with e2kop. */
 enum {
   /* ------------------------------------------------- */
   E2K_ANDS,     E2K_ANDD,     E2K_ANDNS,    E2K_ANDND,
@@ -451,118 +578,12 @@ enum {
   /* ------------------------------------------------- */
   E2K_FDTOIFD,
   /* ------------------------------------------------- */
-  E2K_PSHUFB
+  E2K_PSHUFB,
   /* ------------------------------------------------- */
+  E2K_ALOP_END,
+  E2K_INSN_DISP = E2K_ALOP_END,
+  E2K_INSN_CT,
+  E2K_INSN_IBRANCH,
+  E2K_INSN_CALL
 };
-
-static const E2kOp e2kop[] = {
-/*  name        resources       opc   opce  opc2 opce2 */
-  { "ANDs",     RES_ALS_012345, 0x00, 0,    0,    0    },
-  { "ANDd",     RES_ALS_012345, 0x01, 0,    0,    0    },
-  { "ANDNs",    RES_ALS_012345, 0x02, 0,    0,    0    },
-  { "ANDNd",    RES_ALS_012345, 0x03, 0,    0,    0    },
-  { "ORs",      RES_ALS_012345, 0x04, 0,    0,    0    },
-  { "ORd",      RES_ALS_012345, 0x05, 0,    0,    0    },
-  { "ORNs",     RES_ALS_012345, 0x06, 0,    0,    0    },
-  { "ORNd",     RES_ALS_012345, 0x07, 0,    0,    0    },
-/* --------------------------------------------------- */
-  { "XORs",     RES_ALS_012345, 0x08, 0,    0,    0    },
-  { "XORd",     RES_ALS_012345, 0x09, 0,    0,    0    },
-  { "XORNs",    RES_ALS_012345, 0x0a, 0,    0,    0    },
-  { "XORNd",    RES_ALS_012345, 0x0b, 0,    0,    0    },
-  { "SXT",      RES_ALS_012345, 0x0c, 0,    0,    0    },
-  { "MERGEs",   RES_ALS_012345, 0x0e, 0,    0,    0    },
-  { "MERGEd",   RES_ALS_012345, 0x0f, 0,    0,    0    },
-/* --------------------------------------------------- */
-  { "ADDs",     RES_ALS_012345, 0x10, 0,    0,    0    },
-  { "ADDd",     RES_ALS_012345, 0x11, 0,    0,    0    },
-  { "SUBs",     RES_ALS_012345, 0x12, 0,    0,    0    },
-  { "SUBd",     RES_ALS_012345, 0x13, 0,    0,    0    },
-  { "SCLs",     RES_ALS_012345, 0x14, 0,    0,    0    },
-  { "SCLd",     RES_ALS_012345, 0x15, 0,    0,    0    },
-  { "SCRs",     RES_ALS_012345, 0x16, 0,    0,    0    },
-  { "SCRd",     RES_ALS_012345, 0x17, 0,    0,    0    },
-/* --------------------------------------------------- */
-  { "SHLs",     RES_ALS_012345, 0x18, 0,    0,    0    },
-  { "SHLd",     RES_ALS_012345, 0x19, 0,    0,    0    },
-  { "SHRs",     RES_ALS_012345, 0x1a, 0,    0,    0    },
-  { "SHRd",     RES_ALS_012345, 0x1b, 0,    0,    0    },
-  { "SARs",     RES_ALS_012345, 0x1c, 0,    0,    0    },
-  { "SARd",     RES_ALS_012345, 0x1d, 0,    0,    0    },
-  { "GETFs",    RES_ALS_012345, 0x1e, 0,    0,    0    },
-  { "GETFd",    RES_ALS_012345, 0x1f, 0,    0,    0    },
-/* --------------------------------------------------- */
-  { "CMPBsb",   RES_ALS_0134,   0x20, 0x1,  0,    0    },
-  { "CMPEsb",   RES_ALS_0134,   0x20, 0x2,  0,    0    },
-  { "CMPBEsb",  RES_ALS_0134,   0x20, 0x3,  0,    0    },
-  { "CMPLsb",   RES_ALS_0134,   0x20, 0x6,  0,    0    },
-  { "CMPLEsb",  RES_ALS_0134,   0x20, 0x7,  0,    0    },
-  { "CMPBdb",   RES_ALS_0134,   0x21, 0x1,  0,    0    },
-  { "CMPEdb",   RES_ALS_0134,   0x21, 0x2,  0,    0    },
-  { "CMPBEdb",  RES_ALS_0134,   0x21, 0x3,  0,    0    },
-  { "CMPLdb",   RES_ALS_0134,   0x21, 0x6,  0,    0    },
-  { "CMPLEdb",  RES_ALS_0134,   0x21, 0x7,  0,    0    },
-  { "CMPANDEsb",RES_ALS_0134,   0x22, 0x2,  0,    0    },
-  { "STb",      RES_ALS_25,     0x24, 0,    0,    0    },
-  { "STh",      RES_ALS_25,     0x25, 0,    0,    0    },
-  { "STw",      RES_ALS_25,     0x26, 0,    0,    0    },
-  { "STd",      RES_ALS_25,     0x27, 0,    0,    0    },
-/* --------------------------------------------------- */
-  { "FCMPEQsb", RES_ALS_0134,   0x2e, 0x0,  0,    0    },
-  { "FCMPLTsb", RES_ALS_0134,   0x2e, 0x1,  0,    0    },
-  { "FCMPLEsb", RES_ALS_0134,   0x2e, 0x2,  0,    0    },
-  { "FCMPNLTsb",RES_ALS_0134,   0x2e, 0x5,  0,    0    },
-  { "FCMPNLEsb",RES_ALS_0134,   0x2e, 0x6,  0,    0    },
-  { "FCMPEQdb", RES_ALS_0134,   0x2f, 0x0,  0,    0    },
-  { "FCMPLTdb", RES_ALS_0134,   0x2f, 0x1,  0,    0    },
-  { "FCMPLEdb", RES_ALS_0134,   0x2f, 0x2,  0,    0    },
-  { "FCMPNLTdb",RES_ALS_0134,   0x2f, 0x5,  0,    0    },
-  { "FCMPNLEdb",RES_ALS_0134,   0x2f, 0x6,  0,    0    },
-/* --------------------------------------------------- */
-  { "FADDs",    RES_ALS_0134,   0x30, 0,    0,    0    },
-  { "FADDd",    RES_ALS_0134,   0x31, 0,    0,    0    },
-  { "FSUBs",    RES_ALS_0134,   0x32, 0,    0,    0    },
-  { "FSUBd",    RES_ALS_0134,   0x33, 0,    0,    0    },
-  { "FMINs",    RES_ALS_0134,   0x34, 0,    0,    0    },
-  { "FMINd",    RES_ALS_0134,   0x35, 0,    0,    0    },
-  { "FMAXs",    RES_ALS_0134,   0x36, 0,    0,    0    },
-  { "FMAXd",    RES_ALS_0134,   0x37, 0,    0,    0    },
-/* --------------------------------------------------- */
-  { "FMULs",    RES_ALS_0134,   0x38, 0,    0,    0    },
-  { "FMULd",    RES_ALS_0134,   0x39, 0,    0,    0    },
-  { "FSTOIStr", RES_ALS_0134,   0x3c, 0xc2, 0,    0    },
-  { "ISTOFS",   RES_ALS_0134,   0x3c, 0xc4, 0,    0    },
-  { "FDTOIDtr", RES_ALS_0134,   0x3d, 0xc2, 0,    0    },
-  { "IDTOFD",   RES_ALS_0134,   0x3d, 0xc4, 0,    0    },
-  { "FSTOIDtr", RES_ALS_0134,   0x3e, 0xc2, 0,    0    },
-  { "ISTOFD",   RES_ALS_0134,   0x3e, 0xc4, 0,    0    },
-  { "FSTOFD",   RES_ALS_0134,   0x3e, 0xc6, 0,    0    },
-  { "FDTOIStr", RES_ALS_0134,   0x3f, 0xc2, 0,    0    },
-  { "IDTOFS",   RES_ALS_0134,   0x3f, 0xc4, 0,    0    },
-  { "FDTOFS",   RES_ALS_0134,   0x3f, 0xc6, 0,    0    },
-/* --------------------------------------------------- */
-  { "MOVTd",    RES_ALS0,       0x61, 0xc0, 0,    0    },
-  { "LDb",      RES_ALS_0235,   0x64, 0,    0,    0    },
-  { "LDh",      RES_ALS_0235,   0x65, 0,    0,    0    },
-  { "LDw",      RES_ALS_0235,   0x66, 0,    0,    0    },
-  { "LDd",      RES_ALS_0235,   0x67, 0,    0,    0    },
-/* --------------------------------------------------- */
-  { "MULs",     RES_ALS_0134,   0x20, 0,    0x01, 0xc0 },
-  { "MULd",     RES_ALS_0134,   0x21, 0,    0x01, 0xc0 },
-  { "UMULX",    RES_ALS_0134,   0x22, 0,    0x01, 0xc0 },
-  { "SMULX",    RES_ALS_0134,   0x23, 0,    0x01, 0xc0 },
-/* --------------------------------------------------- */
-  { "FDIVd",    RES_ALS5,       0x49, 0,    0x01, 0xc0 },
-  { "FSQRTId",  RES_ALS5,       0x4d, 0xc0, 0x01, 0xc0 },
-/* --------------------------------------------------- */
-  { "FSQRTTd",  RES_ALS5,       0x51, 0,    0x01, 0xc0 },
-/* --------------------------------------------------- */
-  { "GETSP",    RES_ALS0,       0x58, 0xec, 0x01, 0xc0 },
-/* --------------------------------------------------- */
-  { "FDTOIFd",  RES_ALS_0134,   0x6d, 0,    0x01, 0xc0 },
-/* --------------------------------------------------- */
-  { "PSHUFB",   RES_ALS_0134,   0x4d, 0,    0x0f, 0    },
-/* --------------------------------------------------- */
-};
-
 #endif
