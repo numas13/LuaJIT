@@ -112,6 +112,9 @@ XCFLAGS=
 # Disable LJ_GC64 mode for x64.
 #XCFLAGS+= -DLUAJIT_DISABLE_GC64
 #
+#XCFLAGS+= -DLUAJIT_USE_PERFTOOLS
+#XCFLAGS+= -DLUAJIT_USE_PERFTOOLS_JITDUMP
+#
 ##############################################################################
 
 ##############################################################################

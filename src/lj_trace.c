@@ -6,6 +6,11 @@
 #define lj_trace_c
 #define LUA_CORE
 
+#ifdef LUAJIT_USE_PERFTOOLS_JITDUMP
+#define _GNU_SOURCE
+#include <unistd.h>
+#endif
+
 #include "lj_obj.h"
 
 #if LJ_HASJIT
@@ -119,6 +124,136 @@ static void perftools_addtrace(GCtrace *T)
 }
 #endif
 
+#ifdef LUAJIT_USE_PERFTOOLS_JITDUMP
+/*
+** Create jit-dump file of JIT-compiled code. For use with Linux perf tools.
+** Example usage:
+**   perf record -k CLOCK_MONOTONIC luajit test.lua
+**   perf inject --jit --input perf.data --output perf.jit.data
+**   perf report -i perf.jit.data
+**   rm perf.data perf.jit.data /tmp/jit-*.dump /tmp/jitted-*.so
+*/
+#include <stdio.h>
+#include <time.h>
+#include <elf.h>
+#include <sys/mman.h>
+
+struct perftools_jit_dump_header {
+  uint32_t magic;
+  uint32_t version;
+  uint32_t total_size;
+  uint32_t elf_mach;
+  uint32_t padding;
+  uint32_t pid;
+  uint64_t timestamp;
+  uint64_t flags;
+};
+
+struct perftools_record_header {
+  uint32_t id;
+  uint32_t total_size;
+  uint64_t timestamp;
+};
+
+struct perftools_record_code_load {
+  struct perftools_record_header header;
+  uint32_t pid;
+  uint32_t tid;
+  uint64_t vma;
+  uint64_t code_addr;
+  uint64_t code_size;
+  uint64_t code_index;
+};
+
+// Record types.
+#define PERFTOOLS_JIT_CODE_LOAD 0
+
+static uint64_t perftools_timestamp_now()
+{
+  struct timespec ts;
+  if (clock_gettime(CLOCK_MONOTONIC, &ts)) {
+    return 0;
+  }
+  return (uint64_t) ts.tv_sec * 1000000000 + ts.tv_nsec;
+}
+
+static void perftools_jitdump(GCtrace *T)
+{
+  static int error;
+  static FILE *fp;
+  GCproto *pt = &gcref(T->startpt)->pt;
+  const BCIns *startpc = mref(T->startpc, const BCIns);
+  const char *name = proto_chunknamestr(pt);
+  char tname[512];
+  int tname_size;
+  struct perftools_record_code_load record;
+  BCLine lineno;
+
+  if (error)
+    return;
+  if (name[0] == '@' || name[0] == '=')
+    name++;
+  else
+    name = "(string)";
+  lj_assertX(startpc >= proto_bc(pt) && startpc < proto_bc(pt) + pt->sizebc,
+	     "trace PC out of range");
+  lineno = lj_debug_line(pt, proto_bcpos(pt, startpc));
+
+  if (!fp) {
+    struct perftools_jit_dump_header header;
+    char fname[40];
+    sprintf(fname, "/tmp/jit-%d.dump", getpid());
+    if (!(fp = fopen(fname, "w+"))) {
+      perror("fopen");
+      return;
+    }
+    memset(&header, 0, sizeof(header));
+    header.magic = 0x4A695444;
+    header.version = 1;
+    header.total_size = sizeof(header);
+#ifdef __e2k__
+    header.elf_mach = EM_MCST_ELBRUS;
+#else
+    header.elf_mach = EM_X86_64;
+#endif
+    header.pid = getpid();
+    header.timestamp = perftools_timestamp_now();
+    if (fwrite(&header, 1, sizeof(header), fp) != sizeof(header)) {
+      goto error;
+    }
+    if (mmap(NULL, 4096, PROT_READ | PROT_EXEC, MAP_SHARED, fileno(fp), 0) == MAP_FAILED) {
+      perror("mmap");
+      goto error;
+    }
+  }
+
+  tname_size = snprintf(tname, sizeof(tname), "TRACE_%d::%s:%u",
+      T->traceno, name, lineno) + 1;
+  memset(&record, 0, sizeof(record));
+  record.header.id = PERFTOOLS_JIT_CODE_LOAD;
+  record.header.total_size = sizeof(record) + tname_size + T->szmcode;
+  record.header.timestamp = perftools_timestamp_now();
+  record.pid = getpid();
+  record.tid = gettid();
+  record.vma = (uintptr_t) T->mcode;
+  record.code_addr = record.vma;
+  record.code_size = T->szmcode;
+  record.code_index = T->traceno;
+  if (fwrite(&record, 1, sizeof(record), fp) != sizeof(record))
+    goto error;
+  if (fwrite(tname, 1, tname_size, fp) != tname_size)
+    goto error;
+  if (fwrite(T->mcode, 1, T->szmcode, fp) != T->szmcode)
+    goto error;
+  return;
+
+error:
+  fclose(fp);
+  fp = NULL;
+  error = 1;
+}
+#endif /* LUAJIT_USE_PERFTOOLS_JITDUMP */
+
 /* Allocate space for copy of T. */
 GCtrace * LJ_FASTCALL lj_trace_alloc(lua_State *L, GCtrace *T)
 {
@@ -166,6 +301,9 @@ static void trace_save(jit_State *J, GCtrace *T)
   lj_gdbjit_addtrace(J, T);
 #ifdef LUAJIT_USE_PERFTOOLS
   perftools_addtrace(T);
+#endif
+#ifdef LUAJIT_USE_PERFTOOLS_JITDUMP
+  perftools_jitdump(T);
 #endif
 }
 
